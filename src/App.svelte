@@ -1,5 +1,5 @@
 <script>
-  import { TYPES, certDomains, commands, defaultCert, generate, slug, usesCertbot, validate } from './nginx.js';
+  import { TYPES, certDomains, commands, defaultCert, generate, installScript, slug, usesCertbot, validate } from './nginx.js';
   import { KEY, create, load, parse, save } from './storage.js';
 
   let store = $state(load());
@@ -10,6 +10,7 @@
 
   const c = $derived(store.configs.find((x) => x.id === store.activeId));
   const output = $derived(generate(c));
+  const script = $derived(installScript(c));
   const problems = $derived(validate(c));
   const hasProxy = $derived(c.type === 'proxy' || c.locations.some((l) => l.action === 'proxy'));
 
@@ -192,8 +193,8 @@
           <label class="field">
             <span>HTTP/2</span>
             <select bind:value={c.http2}>
-              <option value="new">Aktif, nginx 1.25.1 ke atas</option>
-              <option value="old">Aktif, nginx lebih lama</option>
+              <option value="old">Aktif, semua versi nginx</option>
+              <option value="new">Aktif, khusus nginx 1.25.1 ke atas</option>
               <option value="off">Mati</option>
             </select>
           </label>
@@ -280,6 +281,30 @@
         <p class="tip">Isi nama domain lengkap, misalnya example.com, untuk melihat perintah Certbot.</p>
       {/if}
       <ol>
+        <li>
+          <span>Arahkan DNS {certDomains(c).join(', ') || 'domain'} ke IP server ini</span>
+          <small>A record untuk IPv4. Tunggu sampai domain mengarah ke server, dan buka port {c.port}{c.ssl ? ` dan ${c.sslPort}` : ''}.</small>
+        </li>
+        <li>
+          <span>Tempel satu perintah ini di terminal server (Debian/Ubuntu)</span>
+          <div class="cmd">
+            <button class="primary" disabled={problems.length > 0} onclick={() => copy(script)}>
+              {copied.text === script ? copyLabel(script) : 'Salin perintah pasang otomatis'}
+            </button>
+          </div>
+          <small>
+            {#if problems.length}
+              Perbaiki dulu masalah yang tertulis di atas.
+            {:else}
+              Memasang nginx{c.ssl && usesCertbot(c) ? ', mengambil sertifikat SSL,' : ''} menulis config, mengecek, lalu mengaktifkannya.
+            {/if}
+          </small>
+          <details><summary>Lihat isi perintah</summary><pre>{script}</pre></details>
+        </li>
+      </ol>
+      <details>
+        <summary>Pasang manual per langkah</summary>
+      <ol>
         {#each commands(c) as { label, cmd, note }}
           <li>
             <span>{label}</span>
@@ -291,6 +316,7 @@
           </li>
         {/each}
       </ol>
+      </details>
     </footer>
   </section>
 </div>

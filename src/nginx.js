@@ -29,7 +29,7 @@ export const defaults = () => ({
   cert: '',
   key: '',
   forceHttps: true,
-  http2: 'new', // off | new (>= 1.25.1) | old
+  http2: 'old', // off | old (semua versi) | new (>= 1.25.1)
   hsts: false,
   gzip: true,
   cacheAssets: true,
@@ -108,6 +108,7 @@ export function commands(c) {
       cmd: [
         'sudo certbot certonly',
         wildcard ? '--manual --preferred-challenges dns' : '--nginx',
+        '--keep-until-expiring',
         `--cert-name ${certName(c)}`,
         ...domains.map((d) => `-d '${d}'`),
         '--deploy-hook "systemctl reload nginx"',
@@ -119,6 +120,27 @@ export function commands(c) {
   }
   steps.push({ label: `Simpan ${slug(c)}.conf di /etc/nginx/conf.d/, lalu cek dan pasang`, cmd: 'sudo nginx -t && sudo systemctl reload nginx' });
   return steps;
+}
+
+/**
+ * Satu perintah yang memasang semuanya. Dibungkus { } supaya shell membaca seluruh teks dulu,
+ * jadi pertanyaan dari certbot tidak memakan baris berikutnya.
+ */
+export function installScript(c) {
+  const file = `/etc/nginx/conf.d/${slug(c)}.conf`;
+  const certbot = commands(c).find((s) => s.cmd.includes('certbot certonly'))?.cmd;
+  // nginx dari apt sering di bawah 1.25.1, jadi pakai sintaks yang diterima semua versi
+  const conf = generate({ ...c, http2: c.http2 === 'off' ? 'off' : 'old' });
+  return [
+    '{',
+    `sudo apt update && sudo apt install -y nginx${certbot ? ' certbot python3-certbot-nginx' : ''} &&`,
+    ...(certbot ? [`${certbot} &&`] : []),
+    `sudo tee ${file} > /dev/null <<'ROUTECRAFT_EOF' &&`,
+    `${conf}ROUTECRAFT_EOF`,
+    `{ sudo nginx -t || { sudo mv ${file} ${file}.gagal; false; }; } &&`,
+    `sudo systemctl reload nginx && echo 'Selesai: ${slug(c)} sudah aktif'`,
+    '}',
+  ].join('\n');
 }
 
 export function slug(c) {
