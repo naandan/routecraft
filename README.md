@@ -6,6 +6,7 @@ Generator konfigurasi nginx yang jalan sepenuhnya di browser. Dibuat dengan Svel
 - HTTPS, HTTP/2, HSTS, redirect www, gzip, cache aset, rate limit, basic auth, path tambahan
 - Satu perintah pasang otomatis (nginx, sertifikat Certbot, config), cukup arahkan DNS
 - Perintah Certbot per langkah, termasuk wildcard
+- Teks config bisa diedit langsung di halaman
 - Banyak config sekaligus, tersimpan otomatis di `localStorage` (key `routecraft.v1`)
 
 ## Jalankan

@@ -43,6 +43,7 @@ export const defaults = () => ({
   logs: false,
   locations: [], // { path, action: proxy | alias | redirect | deny, target }
   custom: '',
+  manual: null, // teks hasil edit langsung; null = ikut pengaturan
 });
 
 const words = (s) => String(s ?? '').split(/[\s,]+/).filter(Boolean);
@@ -130,13 +131,15 @@ export function installScript(c) {
   const file = `/etc/nginx/conf.d/${slug(c)}.conf`;
   const certbot = commands(c).find((s) => s.cmd.includes('certbot certonly'))?.cmd;
   // nginx dari apt sering di bawah 1.25.1, jadi pakai sintaks yang diterima semua versi
-  const conf = generate({ ...c, http2: c.http2 === 'off' ? 'off' : 'old' });
+  const conf = c.manual ?? generate({ ...c, http2: c.http2 === 'off' ? 'off' : 'old' });
+  let eof = 'ROUTECRAFT_EOF';
+  while (conf.includes(eof)) eof += '_';
   return [
     '{',
     `sudo apt update && sudo apt install -y nginx${certbot ? ' certbot python3-certbot-nginx' : ''} &&`,
     ...(certbot ? [`${certbot} &&`] : []),
-    `sudo tee ${file} > /dev/null <<'ROUTECRAFT_EOF' &&`,
-    `${conf}ROUTECRAFT_EOF`,
+    `sudo tee ${file} > /dev/null <<'${eof}' &&`,
+    `${conf.replace(/\n*$/, '\n')}${eof}`,
     `{ sudo nginx -t || { sudo mv ${file} ${file}.gagal; false; }; } &&`,
     `sudo systemctl reload nginx && echo 'Selesai: ${slug(c)} sudah aktif'`,
     '}',
