@@ -38,8 +38,18 @@
     const { id, ...rest } = $state.snapshot(c);
     add(create({ ...rest, name: `${c.name} (salinan)` }));
   }
+  let dialog;
+  let ask = $state({ title: '', text: '', action: '', run: () => {} });
+  function confirmFirst(options) {
+    ask = options;
+    dialog.showModal();
+  }
+  const askRemove = () =>
+    confirmFirst({ title: `Hapus "${c.name || 'Tanpa nama'}"?`, text: 'Config ini tidak bisa dikembalikan setelah dihapus.', action: 'Hapus config', run: remove });
+  const askReset = () =>
+    confirmFirst({ title: 'Kembalikan ke config otomatis?', text: 'Hasil edit manual akan dibuang.', action: 'Buang hasil edit', run: () => (c.manual = null) });
+
   function remove() {
-    if (!confirm(`Hapus "${c.name}"? Config ini tidak bisa dikembalikan.`)) return;
     const i = store.configs.findIndex((x) => x.id === c.id);
     const rest = store.configs.filter((x) => x.id !== c.id);
     if (!rest.length) rest.push(create());
@@ -60,9 +70,6 @@
   function edit(e) {
     const text = e.currentTarget.value;
     c.manual = text === auto ? null : text;
-  }
-  function reset() {
-    if (confirm('Buang hasil edit manual dan pakai lagi config dari pengaturan?')) c.manual = null;
   }
   function download() {
     const url = URL.createObjectURL(new Blob([output], { type: 'text/plain' }));
@@ -122,7 +129,7 @@
     <div class="title">
       <input aria-label="Nama config" bind:value={c.name} placeholder="Nama config" />
       <button onclick={duplicate}>Duplikat</button>
-      <button class="danger" onclick={remove}>Hapus</button>
+      <button class="danger" onclick={askRemove}>Hapus</button>
     </div>
 
     <fieldset class="types">
@@ -280,7 +287,7 @@
     {#if edited}
       <div class="edited">
         <span>Diedit manual. Perubahan di pengaturan tidak mengubah teks ini.</span>
-        <button onclick={reset}>Kembalikan otomatis</button>
+        <button onclick={askReset}>Kembalikan otomatis</button>
       </div>
     {/if}
     <div class="editor">
@@ -339,3 +346,13 @@
     </footer>
   </section>
 </div>
+
+<!-- <dialog> bawaan sudah mengurus fokus, Esc, dan latar belakang -->
+<dialog bind:this={dialog} aria-labelledby="ask-title" aria-describedby="ask-text">
+  <h2 id="ask-title">{ask.title}</h2>
+  <p id="ask-text">{ask.text}</p>
+  <form method="dialog">
+    <button>Batal</button>
+    <button class="destroy" onclick={() => ask.run()}>{ask.action}</button>
+  </form>
+</dialog>

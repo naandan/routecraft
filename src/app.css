@@ -98,6 +98,13 @@ summary { cursor: pointer; padding: 6px 0; color: var(--accent); }
 .cmd { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 .cmd code { flex: 1; min-width: 0; padding: 8px 10px; background: var(--bg); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
 
+dialog { width: min(400px, calc(100vw - 32px)); padding: 20px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; }
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+dialog h2 { margin: 0 0 6px; font-size: 17px; overflow-wrap: anywhere; }
+dialog p { margin: 0 0 20px; color: var(--dim); }
+dialog form { display: flex; justify-content: flex-end; gap: 8px; }
+.destroy { background: var(--bad); border-color: var(--bad); color: light-dark(#fff, #2b0906); font-weight: 600; }
+
 @media (max-width: 1080px) {
   .app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   aside { grid-column: 1 / -1; flex-direction: row; align-items: center; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--line); }
