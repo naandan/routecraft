@@ -57,6 +57,12 @@ test('perintah pasang otomatis valid di bash dan memuat config utuh', () => {
     }
 });
 
+test('perintah pasang memakai teks yang diedit manual', () => {
+  const s = installScript(make({ manual: '# punyaku\nROUTECRAFT_EOF' }));
+  assert.ok(s.includes("<<'ROUTECRAFT_EOF_' &&\n# punyaku\nROUTECRAFT_EOF\nROUTECRAFT_EOF_\n"));
+  assert.ok(!s.includes('server_name'));
+});
+
 test('data tersimpan yang rusak atau lama tidak bikin crash', () => {
   assert.equal(parse('rusak'), null);
   assert.equal(parse('{"configs":[]}'), null);

@@ -9,9 +9,12 @@
   let view = $state('form'); // hanya dipakai di layar kecil
 
   const c = $derived(store.configs.find((x) => x.id === store.activeId));
-  const output = $derived(generate(c));
+  const auto = $derived(generate(c));
+  const edited = $derived(c.manual !== null);
+  const output = $derived(c.manual ?? auto);
   const script = $derived(installScript(c));
-  const problems = $derived(validate(c));
+  // Teks yang diedit manual tidak lagi bergantung pada isian form
+  const problems = $derived(edited ? [] : validate(c));
   const hasProxy = $derived(c.type === 'proxy' || c.locations.some((l) => l.action === 'proxy'));
 
   $effect(() => {
@@ -35,8 +38,18 @@
     const { id, ...rest } = $state.snapshot(c);
     add(create({ ...rest, name: `${c.name} (salinan)` }));
   }
+  let dialog;
+  let ask = $state({ title: '', text: '', action: '', run: () => {} });
+  function confirmFirst(options) {
+    ask = options;
+    dialog.showModal();
+  }
+  const askRemove = () =>
+    confirmFirst({ title: `Hapus "${c.name || 'Tanpa nama'}"?`, text: 'Config ini tidak bisa dikembalikan setelah dihapus.', action: 'Hapus config', run: remove });
+  const askReset = () =>
+    confirmFirst({ title: 'Kembalikan ke config otomatis?', text: 'Hasil edit manual akan dibuang.', action: 'Buang hasil edit', run: () => (c.manual = null) });
+
   function remove() {
-    if (!confirm(`Hapus "${c.name}"? Config ini tidak bisa dikembalikan.`)) return;
     const i = store.configs.findIndex((x) => x.id === c.id);
     const rest = store.configs.filter((x) => x.id !== c.id);
     if (!rest.length) rest.push(create());
@@ -54,13 +67,17 @@
     timer = setTimeout(() => (copied = { text: '', ok: true }), 1800);
   }
   const copyLabel = (text) => (copied.text !== text ? 'Salin' : copied.ok ? 'Tersalin' : 'Gagal, salin manual');
+  function edit(e) {
+    const text = e.currentTarget.value;
+    c.manual = text === auto ? null : text;
+  }
   function download() {
     const url = URL.createObjectURL(new Blob([output], { type: 'text/plain' }));
     Object.assign(document.createElement('a'), { href: url, download: `${slug(c)}.conf` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   // [indentasi, kata pertama, sisanya] untuk pewarnaan
-  const rows = $derived(output.trimEnd().split('\n').map((l) => l.match(/^(\s*)(\S*)(.*)$/).slice(1)));
+  const rows = $derived(output.split('\n').map((l) => l.match(/^(\s*)(\S*)([^]*)$/).slice(1)));
 </script>
 
 <svelte:window {onstorage} />
@@ -112,7 +129,7 @@
     <div class="title">
       <input aria-label="Nama config" bind:value={c.name} placeholder="Nama config" />
       <button onclick={duplicate}>Duplikat</button>
-      <button class="danger" onclick={remove}>Hapus</button>
+      <button class="danger" onclick={askRemove}>Hapus</button>
     </div>
 
     <fieldset class="types">
@@ -267,8 +284,17 @@
     {#if problems.length}
       <ul class="problems">{#each problems as p}<li>{p}</li>{/each}</ul>
     {/if}
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre tabindex="0">{#each rows as [pad, head, rest]}{#if head.startsWith('#')}<i>{pad}{head}{rest}</i>{:else}{pad}<b>{head}</b>{rest}{/if}{'\n'}{/each}</pre>
+    {#if edited}
+      <div class="edited">
+        <span>Diedit manual. Perubahan di pengaturan tidak mengubah teks ini.</span>
+        <button onclick={askReset}>Kembalikan otomatis</button>
+      </div>
+    {/if}
+    <div class="editor">
+      <!-- pre memberi warna dan ukuran, textarea transparan di atasnya menerima ketikan -->
+      <pre aria-hidden="true">{#each rows as [pad, head, rest]}{#if head.startsWith('#')}<i>{pad}{head}{rest}</i>{:else}{pad}<b>{head}</b>{rest}{/if}{'\n'}{/each}</pre>
+      <textarea aria-label="Isi config, bisa diedit" value={output} oninput={edit} wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    </div>
     <footer>
       {#if !c.ssl}
         <div class="tip">
@@ -296,7 +322,7 @@
             {#if problems.length}
               Perbaiki dulu masalah yang tertulis di atas.
             {:else}
-              Memasang nginx{c.ssl && usesCertbot(c) ? ', mengambil sertifikat SSL,' : ''} menulis config, mengecek, lalu mengaktifkannya.
+              Memasang nginx{c.ssl && usesCertbot(c) ? ', mengambil sertifikat SSL' : ''}, menulis config, mengecek, lalu mengaktifkannya.
             {/if}
           </small>
           <details><summary>Lihat isi perintah</summary><pre>{script}</pre></details>
@@ -320,3 +346,13 @@
     </footer>
   </section>
 </div>
+
+<!-- <dialog> bawaan sudah mengurus fokus, Esc, dan latar belakang -->
+<dialog bind:this={dialog} aria-labelledby="ask-title" aria-describedby="ask-text">
+  <h2 id="ask-title">{ask.title}</h2>
+  <p id="ask-text">{ask.text}</p>
+  <form method="dialog">
+    <button>Batal</button>
+    <button class="destroy" onclick={() => ask.run()}>{ask.action}</button>
+  </form>
+</dialog>
