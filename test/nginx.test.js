@@ -41,6 +41,7 @@ test('perintah certbot cocok dengan domain dan path sertifikat', () => {
   assert.match(certbot({ domains: 'toko.id www.toko.id *.toko.id a.b.toko.id' }), /-d 'toko\.id' -d '\*\.toko\.id' -d 'a\.b\.toko\.id' --deploy/);
   assert.equal(certbot({ domains: "_ ~^x$ a';reboot;'.id" }), undefined);
   assert.equal(certbot({ cert: '/etc/ssl/a.pem', key: '/etc/ssl/a.key' }), undefined);
+  assert.ok(certbot({ domains: 'toko.id', cert: '/etc/letsencrypt/live/toko.id/fullchain.pem', key: '/etc/letsencrypt/live/toko.id/privkey.pem' }));
   assert.equal(certbot({ ssl: false }), undefined);
 });
 

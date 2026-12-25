@@ -1,5 +1,5 @@
 <script>
-  import { TYPES, commands, defaultCert, generate, slug, validate } from './nginx.js';
+  import { TYPES, certDomains, commands, defaultCert, generate, slug, usesCertbot, validate } from './nginx.js';
   import { KEY, create, load, parse, save } from './storage.js';
 
   let store = $state(load());
@@ -183,7 +183,7 @@
 
     <fieldset>
       <legend>HTTPS</legend>
-      {@render check('ssl', 'Aktifkan HTTPS')}
+      {@render check('ssl', 'Aktifkan HTTPS', 'Perintah Certbot untuk sertifikat gratis muncul di bawah hasil config')}
       {#if c.ssl}
         {@render text('cert', 'Sertifikat', defaultCert(c, 'fullchain'))}
         {@render text('key', 'Private key', defaultCert(c, 'privkey'))}
@@ -269,6 +269,16 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <pre tabindex="0">{#each rows as [pad, head, rest]}{#if head.startsWith('#')}<i>{pad}{head}{rest}</i>{:else}{pad}<b>{head}</b>{rest}{/if}{'\n'}{/each}</pre>
     <footer>
+      {#if !c.ssl}
+        <div class="tip">
+          <span><strong>Butuh sertifikat SSL gratis?</strong> Aktifkan HTTPS untuk melihat perintah Certbot.</span>
+          <button onclick={() => (c.ssl = true)}>Aktifkan HTTPS</button>
+        </div>
+      {:else if !usesCertbot(c)}
+        <p class="tip">Perintah Certbot disembunyikan karena kamu memakai sertifikat sendiri. Kosongkan kolom Sertifikat dan Private key untuk memakainya.</p>
+      {:else if !certDomains(c).length}
+        <p class="tip">Isi nama domain lengkap, misalnya example.com, untuk melihat perintah Certbot.</p>
+      {/if}
       <ol>
         {#each commands(c) as { label, cmd, note }}
           <li>

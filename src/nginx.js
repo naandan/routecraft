@@ -92,11 +92,15 @@ const certName = (c) => (certDomains(c)[0] ?? 'example.com').replace(/^(\*|www)\
 
 export const defaultCert = (c, file) => `/etc/letsencrypt/live/${certName(c)}/${file}.pem`;
 
+/** Benar kalau path sertifikat kosong atau sama dengan lokasi bawaan Certbot. */
+export const usesCertbot = (c) =>
+  ['', defaultCert(c, 'fullchain')].includes(c.cert.trim()) && ['', defaultCert(c, 'privkey')].includes(c.key.trim());
+
 /** Perintah terminal berurutan: sertifikat harus ada sebelum config HTTPS dipasang. */
 export function commands(c) {
   const steps = [];
   const domains = certDomains(c);
-  if (c.ssl && !c.cert.trim() && !c.key.trim() && domains.length) {
+  if (c.ssl && usesCertbot(c) && domains.length) {
     const wildcard = domains.some((d) => d.startsWith('*'));
     steps.push({ label: 'Pasang Certbot (Debian/Ubuntu)', cmd: 'sudo apt install certbot python3-certbot-nginx' });
     steps.push({
