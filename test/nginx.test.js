@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TYPES, commands, defaultCert, defaults, generate, hostnames, validate } from '../src/nginx.js';
+import { TYPES, commands, defaultCert, defaults, generate, installScript, hostnames, validate } from '../src/nginx.js';
 import { parse } from '../src/storage.js';
 
 const make = (o) => ({ ...defaults(), ...o });
@@ -35,12 +35,26 @@ test('validasi menangkap input salah dan meloloskan default', () => {
 test('perintah certbot cocok dengan domain dan path sertifikat', () => {
   const certbot = (o) => commands(make({ ssl: true, ...o })).find((s) => s.cmd.includes('certonly'))?.cmd;
   const c = { domains: 'www.toko.id', canonical: 'apex' };
-  assert.equal(certbot(c), `sudo certbot certonly --nginx --cert-name toko.id -d 'toko.id' -d 'www.toko.id' --deploy-hook "systemctl reload nginx"`);
+  assert.equal(certbot(c), `sudo certbot certonly --nginx --keep-until-expiring --cert-name toko.id -d 'toko.id' -d 'www.toko.id' --deploy-hook "systemctl reload nginx"`);
   assert.equal(defaultCert(make(c), 'fullchain'), '/etc/letsencrypt/live/toko.id/fullchain.pem');
-  assert.match(certbot({ domains: '*.toko.id' }), /--manual --preferred-challenges dns --cert-name toko\.id -d '\*\.toko\.id'/);
+  assert.match(certbot({ domains: '*.toko.id' }), /--manual --preferred-challenges dns --keep-until-expiring --cert-name toko\.id -d '\*\.toko\.id'/);
+  assert.match(certbot({ domains: 'toko.id www.toko.id *.toko.id a.b.toko.id' }), /-d 'toko\.id' -d '\*\.toko\.id' -d 'a\.b\.toko\.id' --deploy/);
   assert.equal(certbot({ domains: "_ ~^x$ a';reboot;'.id" }), undefined);
   assert.equal(certbot({ cert: '/etc/ssl/a.pem', key: '/etc/ssl/a.key' }), undefined);
+  assert.ok(certbot({ domains: 'toko.id', cert: '/etc/letsencrypt/live/toko.id/fullchain.pem', key: '/etc/letsencrypt/live/toko.id/privkey.pem' }));
   assert.equal(certbot({ ssl: false }), undefined);
+});
+
+test('perintah pasang otomatis valid di bash dan memuat config utuh', () => {
+  for (const [type] of TYPES)
+    for (const ssl of [false, true]) {
+      const c = make({ type, ssl, http2: 'new', custom: "# it's $HOME `x`" });
+      const s = installScript(c);
+      const r = spawnSync('bash', ['-n'], { input: s, encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      assert.ok(s.includes(generate({ ...c, http2: 'old' })));
+      assert.equal(s.includes('certbot certonly'), ssl);
+    }
 });
 
 test('data tersimpan yang rusak atau lama tidak bikin crash', () => {

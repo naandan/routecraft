@@ -29,7 +29,7 @@ export const defaults = () => ({
   cert: '',
   key: '',
   forceHttps: true,
-  http2: 'new', // off | new (>= 1.25.1) | old
+  http2: 'old', // off | old (semua versi) | new (>= 1.25.1)
   hsts: false,
   gzip: true,
   cacheAssets: true,
@@ -76,7 +76,9 @@ export function hostnames(c) {
 export function certDomains(c) {
   const { names, other } = hostnames(c);
   const all = [...names, other].flatMap((d) => (d.startsWith('.') ? [d.slice(1), `*${d}`] : [d]));
-  return [...new Set(all.filter((d) => /^(\*\.)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(d)).map(ascii))];
+  const valid = new Set(all.filter((d) => /^(\*\.)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(d)).map(ascii));
+  // Let's Encrypt menolak domain yang sudah tercakup wildcard di permintaan yang sama
+  return [...valid].filter((d) => d.startsWith('*') || !valid.has(d.replace(/^[^.]+/, '*')));
 }
 // Certbot butuh punycode untuk domain non-ASCII
 const ascii = (d) => {
@@ -90,11 +92,15 @@ const certName = (c) => (certDomains(c)[0] ?? 'example.com').replace(/^(\*|www)\
 
 export const defaultCert = (c, file) => `/etc/letsencrypt/live/${certName(c)}/${file}.pem`;
 
+/** Benar kalau path sertifikat kosong atau sama dengan lokasi bawaan Certbot. */
+export const usesCertbot = (c) =>
+  ['', defaultCert(c, 'fullchain')].includes(c.cert.trim()) && ['', defaultCert(c, 'privkey')].includes(c.key.trim());
+
 /** Perintah terminal berurutan: sertifikat harus ada sebelum config HTTPS dipasang. */
 export function commands(c) {
   const steps = [];
   const domains = certDomains(c);
-  if (c.ssl && !c.cert.trim() && !c.key.trim() && domains.length) {
+  if (c.ssl && usesCertbot(c) && domains.length) {
     const wildcard = domains.some((d) => d.startsWith('*'));
     steps.push({ label: 'Pasang Certbot (Debian/Ubuntu)', cmd: 'sudo apt install certbot python3-certbot-nginx' });
     steps.push({
@@ -102,6 +108,7 @@ export function commands(c) {
       cmd: [
         'sudo certbot certonly',
         wildcard ? '--manual --preferred-challenges dns' : '--nginx',
+        '--keep-until-expiring',
         `--cert-name ${certName(c)}`,
         ...domains.map((d) => `-d '${d}'`),
         '--deploy-hook "systemctl reload nginx"',
@@ -113,6 +120,27 @@ export function commands(c) {
   }
   steps.push({ label: `Simpan ${slug(c)}.conf di /etc/nginx/conf.d/, lalu cek dan pasang`, cmd: 'sudo nginx -t && sudo systemctl reload nginx' });
   return steps;
+}
+
+/**
+ * Satu perintah yang memasang semuanya. Dibungkus { } supaya shell membaca seluruh teks dulu,
+ * jadi pertanyaan dari certbot tidak memakan baris berikutnya.
+ */
+export function installScript(c) {
+  const file = `/etc/nginx/conf.d/${slug(c)}.conf`;
+  const certbot = commands(c).find((s) => s.cmd.includes('certbot certonly'))?.cmd;
+  // nginx dari apt sering di bawah 1.25.1, jadi pakai sintaks yang diterima semua versi
+  const conf = generate({ ...c, http2: c.http2 === 'off' ? 'off' : 'old' });
+  return [
+    '{',
+    `sudo apt update && sudo apt install -y nginx${certbot ? ' certbot python3-certbot-nginx' : ''} &&`,
+    ...(certbot ? [`${certbot} &&`] : []),
+    `sudo tee ${file} > /dev/null <<'ROUTECRAFT_EOF' &&`,
+    `${conf}ROUTECRAFT_EOF`,
+    `{ sudo nginx -t || { sudo mv ${file} ${file}.gagal; false; }; } &&`,
+    `sudo systemctl reload nginx && echo 'Selesai: ${slug(c)} sudah aktif'`,
+    '}',
+  ].join('\n');
 }
 
 export function slug(c) {

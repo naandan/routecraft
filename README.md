@@ -4,7 +4,8 @@ Generator konfigurasi nginx yang jalan sepenuhnya di browser. Dibuat dengan Svel
 
 - Reverse proxy (termasuk load balancing dan WebSocket), SPA, situs statis, PHP-FPM, redirect
 - HTTPS, HTTP/2, HSTS, redirect www, gzip, cache aset, rate limit, basic auth, path tambahan
-- Perintah Certbot siap salin sesuai domain, termasuk wildcard
+- Satu perintah pasang otomatis (nginx, sertifikat Certbot, config), cukup arahkan DNS
+- Perintah Certbot per langkah, termasuk wildcard
 - Banyak config sekaligus, tersimpan otomatis di `localStorage` (key `routecraft.v1`)
 
 ## Jalankan
