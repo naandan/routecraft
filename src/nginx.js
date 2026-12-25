@@ -72,8 +72,48 @@ export function hostnames(c) {
   return { names: [canonical, ...rest], canonical, other };
 }
 
-export const defaultCert = (c, file) =>
-  `/etc/letsencrypt/live/${(words(c.domains)[0] ?? 'example.com').replace(/^www\./, '')}/${file}.pem`;
+/** Domain yang bisa dimintakan sertifikat. Regex, "_" dan "example.*" dilewati. */
+export function certDomains(c) {
+  const { names, other } = hostnames(c);
+  const all = [...names, other].flatMap((d) => (d.startsWith('.') ? [d.slice(1), `*${d}`] : [d]));
+  return [...new Set(all.filter((d) => /^(\*\.)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(d)).map(ascii))];
+}
+// Certbot butuh punycode untuk domain non-ASCII
+const ascii = (d) => {
+  try {
+    return new URL(`http://${d}`).hostname;
+  } catch {
+    return d;
+  }
+};
+const certName = (c) => (certDomains(c)[0] ?? 'example.com').replace(/^(\*|www)\./, '');
+
+export const defaultCert = (c, file) => `/etc/letsencrypt/live/${certName(c)}/${file}.pem`;
+
+/** Perintah terminal berurutan: sertifikat harus ada sebelum config HTTPS dipasang. */
+export function commands(c) {
+  const steps = [];
+  const domains = certDomains(c);
+  if (c.ssl && !c.cert.trim() && !c.key.trim() && domains.length) {
+    const wildcard = domains.some((d) => d.startsWith('*'));
+    steps.push({ label: 'Pasang Certbot (Debian/Ubuntu)', cmd: 'sudo apt install certbot python3-certbot-nginx' });
+    steps.push({
+      label: 'Minta sertifikat, sebelum memasang config ini',
+      cmd: [
+        'sudo certbot certonly',
+        wildcard ? '--manual --preferred-challenges dns' : '--nginx',
+        `--cert-name ${certName(c)}`,
+        ...domains.map((d) => `-d '${d}'`),
+        '--deploy-hook "systemctl reload nginx"',
+      ].join(' '),
+      note: wildcard
+        ? 'Wildcard diverifikasi lewat TXT record DNS dan tidak diperpanjang otomatis dengan cara manual ini.'
+        : 'Domain harus sudah mengarah ke server ini dan port 80 terbuka.',
+    });
+  }
+  steps.push({ label: `Simpan ${slug(c)}.conf di /etc/nginx/conf.d/, lalu cek dan pasang`, cmd: 'sudo nginx -t && sudo systemctl reload nginx' });
+  return steps;
+}
 
 export function slug(c) {
   const base = words(c.domains)[0] ?? c.name;

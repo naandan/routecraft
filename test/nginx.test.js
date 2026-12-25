@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TYPES, defaults, generate, hostnames, validate } from '../src/nginx.js';
+import { TYPES, commands, defaultCert, defaults, generate, hostnames, validate } from '../src/nginx.js';
 import { parse } from '../src/storage.js';
 
 const make = (o) => ({ ...defaults(), ...o });
@@ -30,6 +30,17 @@ test('validasi menangkap input salah dan meloloskan default', () => {
   assert.equal(validate(make({ locations: [{ path: '/', action: 'deny', target: '' }] })).length, 1);
   assert.deepEqual(validate(make({ upstreams: 'http://a:1\nhttp://b:2/' })), []);
   assert.equal(validate(make({ upstreams: 'http://a:1/x\nhttp://b:2' })).length, 1);
+});
+
+test('perintah certbot cocok dengan domain dan path sertifikat', () => {
+  const certbot = (o) => commands(make({ ssl: true, ...o })).find((s) => s.cmd.includes('certonly'))?.cmd;
+  const c = { domains: 'www.toko.id', canonical: 'apex' };
+  assert.equal(certbot(c), `sudo certbot certonly --nginx --cert-name toko.id -d 'toko.id' -d 'www.toko.id' --deploy-hook "systemctl reload nginx"`);
+  assert.equal(defaultCert(make(c), 'fullchain'), '/etc/letsencrypt/live/toko.id/fullchain.pem');
+  assert.match(certbot({ domains: '*.toko.id' }), /--manual --preferred-challenges dns --cert-name toko\.id -d '\*\.toko\.id'/);
+  assert.equal(certbot({ domains: "_ ~^x$ a';reboot;'.id" }), undefined);
+  assert.equal(certbot({ cert: '/etc/ssl/a.pem', key: '/etc/ssl/a.key' }), undefined);
+  assert.equal(certbot({ ssl: false }), undefined);
 });
 
 test('data tersimpan yang rusak atau lama tidak bikin crash', () => {

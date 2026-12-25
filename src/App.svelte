@@ -1,10 +1,11 @@
 <script>
-  import { TYPES, defaultCert, generate, slug, validate } from './nginx.js';
+  import { TYPES, commands, defaultCert, generate, slug, validate } from './nginx.js';
   import { KEY, create, load, parse, save } from './storage.js';
 
   let store = $state(load());
   let saved = $state(true);
-  let copied = $state('');
+  let copied = $state({ text: '', ok: true });
+  let timer;
   let view = $state('form'); // hanya dipakai di layar kecil
 
   const c = $derived(store.configs.find((x) => x.id === store.activeId));
@@ -40,15 +41,18 @@
     if (!rest.length) rest.push(create());
     store = { configs: rest, activeId: rest[Math.min(i, rest.length - 1)].id };
   }
-  async function copy() {
+  async function copy(text) {
+    let ok = true;
     try {
-      await navigator.clipboard.writeText(output);
-      copied = 'Tersalin';
+      await navigator.clipboard.writeText(text);
     } catch {
-      copied = 'Gagal, salin manual';
+      ok = false;
     }
-    setTimeout(() => (copied = ''), 1800);
+    copied = { text, ok };
+    clearTimeout(timer);
+    timer = setTimeout(() => (copied = { text: '', ok: true }), 1800);
   }
+  const copyLabel = (text) => (copied.text !== text ? 'Salin' : copied.ok ? 'Tersalin' : 'Gagal, salin manual');
   function download() {
     const url = URL.createObjectURL(new Blob([output], { type: 'text/plain' }));
     Object.assign(document.createElement('a'), { href: url, download: `${slug(c)}.conf` }).click();
@@ -257,13 +261,26 @@
     <header>
       <span class="mono">{slug(c)}.conf</span>
       <button onclick={download}>Unduh</button>
-      <button class="primary" onclick={copy} aria-live="polite">{copied || 'Salin'}</button>
+      <button class="primary" onclick={() => copy(output)} aria-live="polite">{copyLabel(output)}</button>
     </header>
     {#if problems.length}
       <ul class="problems">{#each problems as p}<li>{p}</li>{/each}</ul>
     {/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <pre tabindex="0">{#each rows as [pad, head, rest]}{#if head.startsWith('#')}<i>{pad}{head}{rest}</i>{:else}{pad}<b>{head}</b>{rest}{/if}{'\n'}{/each}</pre>
-    <footer>Cek dan pasang: <code>sudo nginx -t && sudo systemctl reload nginx</code></footer>
+    <footer>
+      <ol>
+        {#each commands(c) as { label, cmd, note }}
+          <li>
+            <span>{label}</span>
+            <div class="cmd">
+              <code>{cmd}</code>
+              <button aria-label="Salin perintah: {label}" onclick={() => copy(cmd)}>{copyLabel(cmd)}</button>
+            </div>
+            {#if note}<small>{note}</small>{/if}
+          </li>
+        {/each}
+      </ol>
+    </footer>
   </section>
 </div>
