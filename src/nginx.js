@@ -76,7 +76,9 @@ export function hostnames(c) {
 export function certDomains(c) {
   const { names, other } = hostnames(c);
   const all = [...names, other].flatMap((d) => (d.startsWith('.') ? [d.slice(1), `*${d}`] : [d]));
-  return [...new Set(all.filter((d) => /^(\*\.)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(d)).map(ascii))];
+  const valid = new Set(all.filter((d) => /^(\*\.)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(d)).map(ascii));
+  // Let's Encrypt menolak domain yang sudah tercakup wildcard di permintaan yang sama
+  return [...valid].filter((d) => d.startsWith('*') || !valid.has(d.replace(/^[^.]+/, '*')));
 }
 // Certbot butuh punycode untuk domain non-ASCII
 const ascii = (d) => {

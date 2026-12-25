@@ -38,6 +38,7 @@ test('perintah certbot cocok dengan domain dan path sertifikat', () => {
   assert.equal(certbot(c), `sudo certbot certonly --nginx --cert-name toko.id -d 'toko.id' -d 'www.toko.id' --deploy-hook "systemctl reload nginx"`);
   assert.equal(defaultCert(make(c), 'fullchain'), '/etc/letsencrypt/live/toko.id/fullchain.pem');
   assert.match(certbot({ domains: '*.toko.id' }), /--manual --preferred-challenges dns --cert-name toko\.id -d '\*\.toko\.id'/);
+  assert.match(certbot({ domains: 'toko.id www.toko.id *.toko.id a.b.toko.id' }), /-d 'toko\.id' -d '\*\.toko\.id' -d 'a\.b\.toko\.id' --deploy/);
   assert.equal(certbot({ domains: "_ ~^x$ a';reboot;'.id" }), undefined);
   assert.equal(certbot({ cert: '/etc/ssl/a.pem', key: '/etc/ssl/a.key' }), undefined);
   assert.equal(certbot({ ssl: false }), undefined);
